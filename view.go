@@ -1,11 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
-	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -35,17 +36,17 @@ type itemView struct {
 }
 
 type compView struct {
-	ID, Name, Kind, Why string
-	Recommended         string
-	Row, Height         int
-	Count               int
-	CountLabel          string
-	HasFill             bool
-	Fill                int // percent, may exceed 100
-	FillBar             int // clamped for drawing
-	Slots               []slotView
-	More                int
-	Items               []itemView
+	ID, Unit, UnitName, Name, Kind, Why string
+	Recommended                         string
+	Row, Height                         int
+	Count                               int
+	CountLabel                          string
+	HasFill                             bool
+	Fill                                int // percent, may exceed 100
+	FillBar                             int // clamped for drawing
+	Slots                               []slotView
+	More                                int
+	Items                               []itemView
 }
 
 type rowView struct {
@@ -54,38 +55,67 @@ type rowView struct {
 	Comps  []compView
 }
 
+type unitTab struct {
+	ID, Name string
+	Current  bool
+}
+
 type fridgeView struct {
 	Unit       string
+	Units      []unitTab // drawn as tabs when there is more than one
 	Body, Door []rowView
 }
 
 type stock struct {
-	unit    *core.Record
-	comps   []*core.Record
+	units   []*core.Record // every unit, by sort
+	unit    *core.Record   // the one shown
+	all     []*core.Record // every compartment, in layoutOrder
 	byComp  map[string][]*core.Record
 	now     time.Time
-	typeFor map[string]string // type id -> compartment id (first recommended)
+	typeFor map[string]string // type id -> compartment id (first recommended, any unit)
 }
 
-// loadStock reads the first unit with its compartments and everything stored.
-func loadStock(app core.App, now time.Time) (*stock, error) {
-	units, err := app.FindRecordsByFilter("units", "", "sort", 1, 0)
+// layoutOrder lists the units by sort and every compartment by its unit's
+// sort, then row and sort: what "the first recommended compartment" means.
+func layoutOrder(app core.App) (units, comps []*core.Record, err error) {
+	if units, err = app.FindRecordsByFilter("units", "", "sort", 0, 0); err != nil {
+		return nil, nil, err
+	}
+	if comps, err = app.FindRecordsByFilter("compartments", "", "row,sort", 0, 0); err != nil {
+		return nil, nil, err
+	}
+	pos := make(map[string]int, len(units))
+	for i, u := range units {
+		pos[u.Id] = i
+	}
+	slices.SortStableFunc(comps, func(a, b *core.Record) int {
+		return cmp.Compare(pos[a.GetString("unit")], pos[b.GetString("unit")])
+	})
+	return units, comps, nil
+}
+
+// loadStock reads every unit and compartment with everything stored, and
+// picks the unit to show: unitID, or the first one when empty.
+// ponytail: loads the whole house on every page; fine for one household.
+func loadStock(app core.App, now time.Time, unitID string) (*stock, error) {
+	units, all, err := layoutOrder(app)
 	if err != nil {
 		return nil, err
 	}
-	if len(units) == 0 {
+	s := &stock{units: units, all: all, byComp: map[string][]*core.Record{}, now: now, typeFor: map[string]string{}}
+	for _, u := range units {
+		if unitID == "" || u.Id == unitID {
+			s.unit = u
+			break
+		}
+	}
+	if s.unit == nil {
 		return nil, errNotFound
 	}
-	s := &stock{unit: units[0], byComp: map[string][]*core.Record{}, now: now, typeFor: map[string]string{}}
-
-	s.comps, err = app.FindRecordsByFilter("compartments", "unit = {:u}", "row,sort", 0, 0, dbx.Params{"u": s.unit.Id})
-	if err != nil {
-		return nil, err
-	}
-	if errs := app.ExpandRecords(s.comps, []string{"types"}, nil); len(errs) > 0 {
+	if errs := app.ExpandRecords(all, []string{"types"}, nil); len(errs) > 0 {
 		return nil, firstErr(errs)
 	}
-	for _, c := range s.comps {
+	for _, c := range all {
 		for _, t := range c.GetStringSlice("types") {
 			if _, ok := s.typeFor[t]; !ok {
 				s.typeFor[t] = c.Id
@@ -93,7 +123,7 @@ func loadStock(app core.App, now time.Time) (*stock, error) {
 		}
 	}
 
-	items, err := app.FindRecordsByFilter("items", "compartment.unit = {:u} && removedAt = ''", "-created", 0, 0, dbx.Params{"u": s.unit.Id})
+	items, err := app.FindRecordsByFilter("items", "removedAt = ''", "-created", 0, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -114,10 +144,37 @@ func firstErr(errs map[string]error) error {
 	return nil
 }
 
+// compsOf lists a unit's compartments in layout order.
+func (s *stock) compsOf(unitID string) (comps []*core.Record) {
+	for _, c := range s.all {
+		if c.GetString("unit") == unitID {
+			comps = append(comps, c)
+		}
+	}
+	return comps
+}
+
+func (s *stock) unitName(c *core.Record) string {
+	for _, u := range s.units {
+		if u.Id == c.GetString("unit") {
+			return u.GetString("name")
+		}
+	}
+	return ""
+}
+
+// label names a compartment, with its unit when there is more than one.
+func (s *stock) label(c *core.Record) string {
+	if len(s.units) > 1 {
+		return s.unitName(c) + " · " + c.GetString("name")
+	}
+	return c.GetString("name")
+}
+
 func (s *stock) compName(id string) string {
-	for _, c := range s.comps {
+	for _, c := range s.all {
 		if c.Id == id {
-			return c.GetString("name")
+			return s.label(c)
 		}
 	}
 	return ""
@@ -186,7 +243,7 @@ func (s *stock) compView(c *core.Record, withItems bool) compView {
 		rec = append(rec, t.GetString("label"))
 	}
 	v := compView{
-		ID: c.Id, Name: c.GetString("name"), Kind: c.GetString("kind"), Why: c.GetString("why"),
+		ID: c.Id, Unit: c.GetString("unit"), UnitName: s.unitName(c), Name: c.GetString("name"), Kind: c.GetString("kind"), Why: c.GetString("why"),
 		Recommended: strings.Join(rec, ", "),
 		Row:         c.GetInt("row"), Height: orHeight(c.GetInt("height")),
 		Count: len(items), CountLabel: countLabel(len(items)),
@@ -252,10 +309,10 @@ func withGap(rows []rowView, bodyTotal int) []rowView {
 	return append(rows[:last:last], rowView{Gap: true, Height: gap}, rows[last])
 }
 
-// layout splits the compartments into the body and door columns, in rows.
-func (s *stock) layout() (body, door []rowView) {
+// layout splits a unit's compartments into the body and door columns, in rows.
+func (s *stock) layout(comps []*core.Record) (body, door []rowView) {
 	var b, d []compView
-	for _, c := range s.comps {
+	for _, c := range comps {
 		if c.GetString("kind") == "door" {
 			d = append(d, s.compView(c, false))
 		} else {
@@ -266,21 +323,27 @@ func (s *stock) layout() (body, door []rowView) {
 	return body, withGap(groupRows(d), totalHeight(body))
 }
 
-func fridgePage(app core.App, now time.Time) (*fridgeView, error) {
-	s, err := loadStock(app, now)
+// fridgePage is the home cutaway of one unit; unitID "" is the first unit.
+func fridgePage(app core.App, now time.Time, unitID string) (*fridgeView, error) {
+	s, err := loadStock(app, now, unitID)
 	if err != nil {
 		return nil, err
 	}
-	body, door := s.layout()
-	return &fridgeView{Unit: s.unit.GetString("name"), Body: body, Door: door}, nil
+	v := &fridgeView{Unit: s.unit.GetString("name")}
+	v.Body, v.Door = s.layout(s.compsOf(s.unit.Id))
+	for _, u := range s.units {
+		v.Units = append(v.Units, unitTab{u.Id, u.GetString("name"), u.Id == s.unit.Id})
+	}
+	return v, nil
 }
 
+// compartmentPage is one compartment of any unit, with every item in it.
 func compartmentPage(app core.App, id string, now time.Time) (*compView, error) {
-	s, err := loadStock(app, now)
+	s, err := loadStock(app, now, "")
 	if err != nil {
 		return nil, err
 	}
-	for _, c := range s.comps {
+	for _, c := range s.all {
 		if c.Id == id {
 			v := s.compView(c, true)
 			return &v, nil

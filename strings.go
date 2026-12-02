@@ -7,12 +7,12 @@ import (
 
 // ui holds every user-facing string (Spanish) so copy is reviewed in one place.
 var ui = struct {
-	App, Hint, Back, RecommendedFor, Empty                      string
-	Type, Expiry, State, Quantity, Remaining, BetterIn          string
-	Unopened, NoDate, Fill, FillOver, More                      string
-	Urgent, Soon, Watch                                         string
-	FridgeLabel, DetailLabel, RemainingLabel, NoRecommendations string
-	Door, ShowDoor, HideDoor                                    string
+	App, Hint, Back, RecommendedFor, Empty                string
+	Type, Expiry, State, Quantity, Remaining, BetterIn    string
+	Unopened, NoDate, Fill, FillOver, More                string
+	Urgent, Soon, Watch                                   string
+	DetailLabel, RemainingLabel, NoRecommendations, Units string
+	Door, ShowDoor, HideDoor                              string
 
 	// Add dialog.
 	Add, AddTitle, NewProduct, Close, Change, Known string
@@ -107,7 +107,7 @@ var ui = struct {
 	Door:              "PUERTA",
 	App:               "nevera",
 	Hint:              "Pulsa una balda o cajón para ver todo lo que hay",
-	Back:              "← Volver a la nevera",
+	Back:              "←", // followed by the unit's name
 	RecommendedFor:    "Recomendada para",
 	Empty:             "Aquí no hay nada todavía.",
 	Type:              "Tipo",
@@ -124,7 +124,7 @@ var ui = struct {
 	Urgent:            "URGENTE",
 	Soon:              "PRONTO",
 	Watch:             "VIGILAR",
-	FridgeLabel:       "Nevera",
+	Units:             "Unidades",
 	DetailLabel:       "Detalle de balda",
 	RemainingLabel:    "Cantidad restante",
 	NoRecommendations: "sin recomendación",

@@ -31,9 +31,15 @@ type productOpt struct {
 
 type suggestion struct{ Comp, Why string }
 
+// mmUnit is one unit in the dialog's mini-map, a tab of its own.
+type mmUnit struct {
+	ID, Name   string
+	Body, Door []rowView
+}
+
 // addView feeds the add dialog, present on every page.
 type addView struct {
-	Body, Door                []rowView
+	Units                     []mmUnit // units with compartments, in order
 	Types                     []typeOpt
 	Sizes, Shapes, Skins      []opt
 	Data                      addData // read by add.js
@@ -50,19 +56,21 @@ type addData struct {
 
 // compFit is what the put-away heuristic needs to know about a compartment.
 type compFit struct {
-	ID, Name string
-	Types    []string
-	Fill     int // percent; 0 when the compartment has no capacity set
+	ID, Name, Unit string
+	Types          []string
+	Fill           int // percent; 0 when the compartment has no capacity set
 }
 
 // suggest picks a compartment for an item of a type, with the reason shown
 // to the user. It is a hint: any compartment is allowed. The size of the
-// product plays no part.
+// product plays no part. comps come in layoutOrder.
 //
 //  1. The first compartment recommended for the type that is not full.
-//  2. Otherwise the least full compartment.
+//  2. Otherwise the least full compartment of the unit of the first one
+//     recommended, or of the first unit: milk never lands in the pantry
+//     just because the pantry is empty.
 func suggest(comps []compFit, typeID, typeLabel string) suggestion {
-	var home, emptiest *compFit
+	var home *compFit
 	for i := range comps {
 		c := &comps[i]
 		if slices.Contains(c.Types, typeID) {
@@ -73,14 +81,21 @@ func suggest(comps []compFit, typeID, typeLabel string) suggestion {
 				return suggestion{c.ID, reason(ui.SugHome, c, typeLabel, home)}
 			}
 		}
-		if emptiest == nil || c.Fill < emptiest.Fill {
+	}
+	if len(comps) == 0 {
+		return suggestion{}
+	}
+	unit := comps[0].Unit
+	if home != nil {
+		unit = home.Unit
+	}
+	var emptiest *compFit
+	for i := range comps {
+		if c := &comps[i]; c.Unit == unit && (emptiest == nil || c.Fill < emptiest.Fill) {
 			emptiest = c
 		}
 	}
-	switch {
-	case emptiest == nil:
-		return suggestion{}
-	case home == nil:
+	if home == nil {
 		return suggestion{emptiest.ID, reason(ui.SugNoHome, emptiest, typeLabel, nil)}
 	}
 	return suggestion{emptiest.ID, reason(ui.SugFull, emptiest, typeLabel, home)}
@@ -111,7 +126,7 @@ func options(app core.App, field string, labels map[string]string) ([]opt, error
 }
 
 func addPage(app core.App, now time.Time) (*addView, error) {
-	s, err := loadStock(app, now)
+	s, err := loadStock(app, now, "")
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +134,13 @@ func addPage(app core.App, now time.Time) (*addView, error) {
 		DefaultShape: "jar", NewProduct: ui.NewProduct, SavedIn: ui.SavedIn,
 		Data: addData{Today: today(now).Format(time.DateOnly), Suggest: map[string]suggestion{}},
 	}
-	v.Body, v.Door = s.layout()
+	for _, u := range s.units {
+		if comps := s.compsOf(u.Id); len(comps) > 0 {
+			m := mmUnit{ID: u.Id, Name: u.GetString("name")}
+			m.Body, m.Door = s.layout(comps)
+			v.Units = append(v.Units, m)
+		}
+	}
 	if v.Sizes, err = options(app, "size", sizeLabels); err != nil {
 		return nil, err
 	}
@@ -135,9 +156,8 @@ func addPage(app core.App, now time.Time) (*addView, error) {
 		return nil, err
 	}
 	var fits []compFit
-	for _, c := range s.comps {
-		cv := s.compView(c, false)
-		fits = append(fits, compFit{c.Id, cv.Name, c.GetStringSlice("types"), cv.Fill})
+	for _, c := range s.all {
+		fits = append(fits, compFit{ID: c.Id, Name: s.label(c), Unit: c.GetString("unit"), Types: c.GetStringSlice("types"), Fill: s.compView(c, false).Fill})
 	}
 	typeByID := map[string]*core.Record{}
 	for _, t := range types {

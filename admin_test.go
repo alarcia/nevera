@@ -39,7 +39,7 @@ func TestAdminPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(v.Types) != 14 || len(v.Products) != 22 || len(v.O.Comps) != 8 || len(v.O.Shapes) != 16 {
+	if len(v.Types) != 14 || len(v.Products) != 25 || len(v.O.Comps) != 12 || len(v.O.Shapes) != 16 {
 		t.Fatalf("unexpected counts: %d types, %d products, %d comps", len(v.Types), len(v.Products), len(v.O.Comps))
 	}
 	// Newest first, each with what is stored; a type knows where it is suggested.
@@ -236,8 +236,8 @@ func TestAdminTemplates(t *testing.T) {
 			t.Errorf("admin screen lacks %q", want)
 		}
 	}
-	if n := strings.Count(html, `class="adm-card"`); n != 14+22 {
-		t.Errorf("%d cards, want %d", n, 14+22)
+	if n := strings.Count(html, `class="adm-card"`); n != 14+25 {
+		t.Errorf("%d cards, want %d", n, 14+25)
 	}
 	// One blank card to create a category and one to create a product; the app
 	// draws every control itself, and each category can refresh the others' lists.
@@ -285,7 +285,7 @@ func TestTypeLookReachesTheFridge(t *testing.T) {
 	}
 	slot := func() slotView {
 		t.Helper()
-		f, err := fridgePage(app, now)
+		f, err := fridgePage(app, now, "")
 		if err != nil {
 			t.Fatal(err)
 		}

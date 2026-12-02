@@ -30,6 +30,13 @@ body.fit .top{flex:none;width:100%}
 .fridge-head{flex:none;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;margin-bottom:8px}
 .fridge-head h2{font-size:var(--fs-l)}
 .fridge-head .hint{color:#b4b9d6;font-size:var(--fs-s);display:none}
+/* Units (home and the add dialog's mini-map): the one shown is filled. Too many for the width: they scroll sideways. */
+.unit-tabs{display:flex;gap:6px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.unit-tab{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;border:2px solid #3a3f6e;background:#1e2140;
+  color:#b4b9d6;font:var(--fs-m) var(--px);text-decoration:none;white-space:nowrap;cursor:pointer}
+.unit-tab:hover{color:#eef0ff;border-color:#6fe3ff}
+.unit-tab[aria-current="page"],.unit-tab[aria-selected="true"]{background:#6fe3ff;border-color:#6fe3ff;color:#10122a}
+.unit-tab:focus-visible{outline:3px solid #fff;outline-offset:-5px}
 .fridge{flex:1;min-height:0;display:flex}
 .cabinet{min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px;background:#c3cedb;border:4px solid #6f8094;border-radius:14px}
 .fridge>.cabinet{flex:5 1 0}
@@ -228,7 +235,9 @@ body:has(.sheet[open]),body:has(.adm[open]){overflow:hidden}
 .why-sug:not(:empty)::before{content:"▶ ";animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 /* Mini cutaway: the same bright interior as the home screen. */
-.minimap{border:4px solid #6f8094;border-radius:10px;margin:0;padding:6px;background:#c3cedb;display:grid;grid-template-columns:5fr 3fr;gap:6px}
+.mm-set{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:8px}
+.minimap{border:4px solid #6f8094;border-radius:10px;padding:6px;background:#c3cedb;display:grid;grid-template-columns:5fr 3fr;gap:6px}
+.minimap:not(:has(.mm-door)){grid-template-columns:1fr}
 .mm-col{display:flex;flex-direction:column;gap:5px}
 .mm-row{flex:1;display:flex;gap:5px}
 .mm-z{position:relative;flex:1 1 0;min-width:0;min-height:48px;display:flex;flex-direction:column;justify-content:space-between;gap:4px;padding:5px 6px;

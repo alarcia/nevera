@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -16,7 +17,8 @@ type sample struct {
 func n(v int) *int { return &v }
 
 // Invented products to see the app with data; placed in the first compartment
-// recommended for their type, so they follow whatever layout is configured.
+// recommended for their type, so they follow whatever layout is configured
+// (preserves go to the invented pantry, see devPantry).
 var samples = []sample{
 	{"Lentejas con chorizo", "Casero", "leftovers", "m", "tupper", "tup1", "2 raciones", nil, n(4), 50},
 	{"Pollo al curry", "Casero", "leftovers", "m", "tupper", "tup2", "1 ración", nil, n(1), 0},
@@ -38,6 +40,9 @@ var samples = []sample{
 	{"Kétchup", "Don Tomate", "sauce", "s", "squeeze", "ketchup", "450 g", n(120), n(30), 25},
 	{"Mayonesa", "Don Tomate", "sauce", "s", "squeeze", "mayo", "400 ml", n(60), n(70), 15},
 	{"Pepinillos", "El Obrador", "preserve", "s", "jar", "pickle", "350 g", n(300), nil, 0},
+	{"Tomate triturado", "Huerta Sol", "preserve", "m", "can", "tomato", "400 g", n(400), nil, 0},
+	{"Garbanzos cocidos", "El Obrador", "preserve", "m", "jar", "", "570 g", n(500), nil, 0},
+	{"Atún en aceite", "Mar Azul", "preserve", "s", "can", "", "3 latas", n(700), nil, 0},
 	{"Agua mineral", "Font Clara", "drink", "l", "bottlel", "water", "1,5 L", nil, n(2), 80},
 	{"Refresco de cola", "Kora", "drink", "l", "bottlel", "cola", "2 L", n(90), n(6), 20},
 }
@@ -60,7 +65,10 @@ func devSeed(app core.App, now time.Time) error {
 	for _, r := range ts {
 		types[r.GetString("key")] = r
 	}
-	comps, err := app.FindRecordsByFilter("compartments", "", "row,sort", 0, 0)
+	if err := devPantry(app, types["preserve"].Id); err != nil {
+		return err
+	}
+	_, comps, err := layoutOrder(app)
 	if err != nil {
 		return err
 	}
@@ -97,6 +105,49 @@ func devSeed(app core.App, now time.Time) error {
 		}
 		if err := app.Save(it); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// devPantry adds an invented pantry to try several units with, and makes it
+// the suggested place for preserves. Not when a pantry already exists.
+func devPantry(app core.App, preserveID string) error {
+	if n, err := app.CountRecords("units", dbx.HashExp{"kind": "pantry"}); err != nil || n > 0 {
+		return err
+	}
+	uc, err := app.FindCollectionByNameOrId("units")
+	if err != nil {
+		return err
+	}
+	u := core.NewRecord(uc)
+	u.Load(map[string]any{"name": "Despensa", "kind": "pantry", "sort": 2})
+	if err := app.Save(u); err != nil {
+		return err
+	}
+	cc, err := app.FindCollectionByNameOrId("compartments")
+	if err != nil {
+		return err
+	}
+	for i, c := range []struct {
+		name, kind, maxSize, why string
+		row, height, capacity    int
+	}{
+		{"Estante alto", "shelf", "xl", "", 1, 30, 40},
+		{"Estante medio", "shelf", "xl", "Lo que aguanta meses sin abrir, a mano y a la vista.", 2, 30, 40},
+		{"Cesta izq.", "drawer", "l", "", 3, 24, 24},
+		{"Cesta dcha.", "drawer", "l", "", 3, 24, 24},
+	} {
+		r := core.NewRecord(cc)
+		r.Load(map[string]any{"unit": u.Id, "name": c.name, "kind": c.kind, "maxSize": c.maxSize, "why": c.why,
+			"row": c.row, "height": c.height, "capacity": c.capacity, "sort": i + 1})
+		if err := app.Save(r); err != nil {
+			return err
+		}
+		if c.name == "Estante medio" {
+			if err := recommend(app, preserveID, r.Id); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

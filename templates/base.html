@@ -30,7 +30,7 @@
 
 {{define "sprite"}}<span class="it k-{{.Shape}} c-{{.Skin}}"><i class="f f1"></i><i class="f f2"></i><i class="f f3"></i><i class="f f4"></i><i class="f f5"></i><span class="cap"><i class="f f1"></i><i class="f f2"></i><i class="f f3"></i><i class="f f4"></i><i class="f f5"></i></span></span>{{end}}
 
-{{define "mmzone"}}<label class="mm-z {{.Kind}}"><input type="radio" name="compartment" value="{{.ID}}" class="sr" required><span class="mm-n">{{.Name}}</span><span class="mm-tag px"></span><span class="mm-fill" aria-hidden="true"><i style="width:{{.FillBar}}%"></i></span></label>{{end}}
+{{define "mmzone"}}<label class="mm-z {{.Kind}}"><input type="radio" name="compartment" value="{{.ID}}" data-u="{{.Unit}}" class="sr" required><span class="mm-n">{{.Name}}</span><span class="mm-tag px"></span><span class="mm-fill" aria-hidden="true"><i style="width:{{.FillBar}}%"></i></span></label>{{end}}
 
 {{define "add"}}{{$t := .T}}{{with .Add}}
 <dialog id="add" class="sheet" closedby="any" aria-labelledby="add-title"
@@ -75,10 +75,13 @@
     <section class="step">
       <h3 class="px"><span class="num">3</span>{{$t.StepWhere}}</h3>
       <p class="why-sug" aria-live="polite"></p>
-      <fieldset class="minimap" data-suggested="{{$t.Suggested}}">
+      <fieldset class="mm-set" data-suggested="{{$t.Suggested}}">
         <legend class="sr">{{$t.StepWhere}}</legend>
-        <div class="mm-col">{{range .Body}}<div class="mm-row">{{range .Comps}}{{template "mmzone" .}}{{end}}</div>{{end}}</div>
-        <div class="mm-col mm-door">{{range .Door}}{{if not .Gap}}<div class="mm-row">{{range .Comps}}{{template "mmzone" .}}{{end}}</div>{{end}}{{end}}</div>
+        {{if gt (len .Units) 1}}<div class="unit-tabs" role="tablist" aria-label="{{$t.Units}}">{{range $i, $u := .Units}}<button type="button" role="tab" class="unit-tab" data-unit="{{.ID}}" aria-selected="{{if $i}}false{{else}}true{{end}}">{{.Name}}</button>{{end}}</div>{{end}}
+        {{range $i, $u := .Units}}<div class="minimap" data-unit="{{.ID}}"{{if $i}} hidden{{end}}>
+          <div class="mm-col">{{range .Body}}<div class="mm-row">{{range .Comps}}{{template "mmzone" .}}{{end}}</div>{{end}}</div>
+          {{if .Door}}<div class="mm-col mm-door">{{range .Door}}{{if not .Gap}}<div class="mm-row">{{range .Comps}}{{template "mmzone" .}}{{end}}</div>{{end}}{{end}}</div>{{end}}
+        </div>{{end}}
       </fieldset>
     </section>
 

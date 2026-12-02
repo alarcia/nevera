@@ -147,7 +147,7 @@ func main() {
 		se.Router.GET("/static/{path...}", apis.Static(static, false))
 
 		se.Router.GET("/{$}", func(e *core.RequestEvent) error {
-			v, err := fridgePage(e.App, time.Now())
+			v, err := fridgePage(e.App, time.Now(), e.Request.URL.Query().Get("u"))
 			if errors.Is(err, errNotFound) {
 				return e.NotFoundError("", nil)
 			} else if err != nil {
@@ -186,7 +186,11 @@ func main() {
 				// is rare; re-render the dialog with the input if it ever bites.
 				return e.BadRequestError(ui.BadForm, err)
 			}
-			return e.Redirect(http.StatusSeeOther, "/?added="+url.QueryEscape(comp))
+			c, err := e.App.FindRecordById("compartments", comp)
+			if err != nil {
+				return err
+			}
+			return e.Redirect(http.StatusSeeOther, "/?"+url.Values{"u": {c.GetString("unit")}, "added": {comp}}.Encode())
 		})
 
 		// The admin screen: the page fetches these as HTML fragments, no navigation.

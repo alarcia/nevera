@@ -14,7 +14,7 @@
   const nameOut = $(".pv-name");
   const touched = { look: false, size: false, exp: false, comp: false };
   let picked = null; // catalog product being re-added
-  let count = 0, lastComp = ""; // saved with "add another" since the dialog opened
+  let count = 0, lastComp = "", lastUnit = ""; // saved with "add another" since the dialog opened
   const note = $(".saved-note");
 
   const val = (name) => (f[name] && f[name].value) || "";
@@ -55,9 +55,20 @@
     if (!r) return;
     const z = r.closest(".mm-z");
     z.classList.add("sug");
-    z.querySelector(".mm-tag").textContent = $(".minimap").dataset.suggested;
-    if (!touched.comp) r.checked = true;
+    z.querySelector(".mm-tag").textContent = $(".mm-set").dataset.suggested;
+    if (!touched.comp) {
+      r.checked = true;
+      showUnit(r.closest(".minimap").dataset.unit);
+    }
   }
+
+  // Mini-map: one unit at a time. The suggestion brings its unit forward
+  // until the user picks a place themselves.
+  function showUnit(id) {
+    dlg.querySelectorAll(".unit-tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.unit === id)));
+    dlg.querySelectorAll(".minimap").forEach((m) => (m.hidden = m.dataset.unit !== id));
+  }
+  dlg.querySelectorAll(".unit-tab").forEach((t) => t.addEventListener("click", () => showUnit(t.dataset.unit)));
 
   function pick(p, focus) {
     picked = p;
@@ -149,13 +160,16 @@
   // Without JS the button is a plain save.
   async function saveAnother() {
     const comp = form.querySelector('input[name="compartment"]:checked');
-    const label = [picked ? picked.Name : f.name.value.trim(), comp.parentElement.querySelector(".mm-n").textContent];
+    const tab = dlg.querySelector(`.unit-tab[data-unit="${comp.dataset.u}"]`);
+    const where = comp.parentElement.querySelector(".mm-n").textContent;
+    const label = [picked ? picked.Name : f.name.value.trim(), tab ? `${tab.textContent} · ${where}` : where];
     busy(true);
     try {
       const r = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), redirect: "manual" });
       if (!r.ok && r.type !== "opaqueredirect") throw new Error(r.status);
       count++;
       lastComp = comp.value;
+      lastUnit = comp.dataset.u;
       fresh();
       note.textContent = dlg.dataset.savedNote.replace("{0}", label[0]).replace("{1}", label[1]).replace("{2}", count);
       f.name.focus();
@@ -183,6 +197,8 @@
     f.expiresOn.disabled = false;
     $(".extras").open = false;
     Object.keys(touched).forEach((k) => (touched[k] = false));
+    const first = $(".minimap");
+    if (first) showUnit(first.dataset.unit);
     pick(null);
   }
   fresh();
@@ -195,7 +211,7 @@
   });
   // Closing after "add another": reload so the fridge shows what went in.
   dlg.addEventListener("close", () => {
-    if (count) location.href = "/?added=" + encodeURIComponent(lastComp);
+    if (count) location.href = "/?" + new URLSearchParams({ u: lastUnit, added: lastComp });
   });
   // Tap on the backdrop closes it (closedby="any" does it natively where supported).
   dlg.addEventListener("click", (e) => e.target === dlg && dlg.close());
@@ -210,9 +226,11 @@
   }
 
   // Back from a save: flash the compartment and drop the new item in.
-  const added = new URLSearchParams(location.search).get("added");
+  const q = new URLSearchParams(location.search);
+  const added = q.get("added");
   if (added) {
-    history.replaceState(null, "", location.pathname);
+    q.delete("added"); // keep the unit, so a reload stays on it
+    history.replaceState(null, "", location.pathname + (q.size ? "?" + q : ""));
     const zone = document.querySelector(`.zone[href="/c/${CSS.escape(added)}"]`);
     const toast = document.querySelector(".toast");
     if (zone) {

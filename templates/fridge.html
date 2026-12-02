@@ -4,24 +4,26 @@
 <span class="zitems" aria-hidden="true">{{range .Slots}}<span class="slot{{if .Back}} back{{end}}">{{template "sprite" .}}</span>{{end}}{{if .More}}<span class="more">+{{.More}}</span>{{end}}</span>
 </a>{{end}}
 
-{{define "content"}}
+{{define "content"}}{{with .Fridge}}
 <main class="fridge-page">
-<input type="checkbox" id="door-toggle" class="sr">
+{{if .Door}}<input type="checkbox" id="door-toggle" class="sr">{{end}}
 <div class="fridge-head">
-  <h2 class="px">{{.Fridge.Unit}}</h2>
-  <span class="hint">{{.T.Hint}}</span>
-  <label for="door-toggle" class="btn"><span class="off">{{.T.ShowDoor}}</span><span class="on">{{.T.HideDoor}}</span></label>
+  {{if gt (len .Units) 1}}<h2 class="sr">{{.Unit}}</h2>
+  <nav class="unit-tabs" aria-label="{{$.T.Units}}">{{range .Units}}<a class="unit-tab" href="/?u={{.ID}}"{{if .Current}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>
+  {{else}}<h2 class="px">{{.Unit}}</h2>{{end}}
+  <span class="hint">{{$.T.Hint}}</span>
+  {{if .Door}}<label for="door-toggle" class="btn"><span class="off">{{$.T.ShowDoor}}</span><span class="on">{{$.T.HideDoor}}</span></label>{{end}}
 </div>
 <div class="fridge">
-  <section class="cabinet" aria-label="{{.T.FridgeLabel}}">
-    {{range .Fridge.Body}}<div class="row" style="--h:{{.Height}}">{{range .Comps}}{{template "zone" .}}{{end}}</div>
+  <section class="cabinet" aria-label="{{.Unit}}">
+    {{range .Body}}<div class="row" style="--h:{{.Height}}">{{range .Comps}}{{template "zone" .}}{{end}}</div>
     {{end}}
   </section>
-  <div class="door-wrap"><section class="cabinet door-col" aria-label="{{.T.Door}}">
-    <div class="door-title px">{{.T.Door}}</div>
-    {{range .Fridge.Door}}{{if .Gap}}<div style="flex:{{.Height}} 1 0"></div>{{else}}<div class="row" style="--h:{{.Height}}">{{range .Comps}}{{template "zone" .}}{{end}}</div>{{end}}
+  {{if .Door}}<div class="door-wrap"><section class="cabinet door-col" aria-label="{{$.T.Door}}">
+    <div class="door-title px">{{$.T.Door}}</div>
+    {{range .Door}}{{if .Gap}}<div style="flex:{{.Height}} 1 0"></div>{{else}}<div class="row" style="--h:{{.Height}}">{{range .Comps}}{{template "zone" .}}{{end}}</div>{{end}}
     {{end}}
-  </section></div>
+  </section></div>{{end}}
 </div>
 </main>
-{{end}}
+{{end}}{{end}}

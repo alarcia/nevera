@@ -197,7 +197,7 @@ func adminPage(app core.App) (*adminView, error) {
 		return nil, err
 	}
 
-	comps, err := app.FindRecordsByFilter("compartments", "", "row,sort", 0, 0)
+	_, comps, err := layoutOrder(app)
 	if err != nil {
 		return nil, err
 	}
@@ -374,7 +374,7 @@ func createType(app core.App, f url.Values) (id string, err error) {
 // type recommended in several places (set from the dashboard) keeps them all
 // until the owner actually picks another.
 func recommend(app core.App, typeID, compID string) error {
-	comps, err := app.FindRecordsByFilter("compartments", "", "row,sort", 0, 0)
+	_, comps, err := layoutOrder(app)
 	if err != nil {
 		return err
 	}

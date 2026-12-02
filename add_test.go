@@ -112,7 +112,7 @@ func TestCreateItem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := fridgePage(app, now)
+	f, err := fridgePage(app, now, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,6 +128,9 @@ func TestCreateItem(t *testing.T) {
 	}
 	if strings.Contains(html, `class="qk`) {
 		t.Error("the expiry shortcuts are back")
+	}
+	if strings.Contains(html, `class="unit-tab"`) || !strings.Contains(html, `data-u="`) {
+		t.Error("one unit: no unit tabs; every place still says which unit it is in")
 	}
 
 	// Only the name, type and a place are needed: look and size are left to the type.

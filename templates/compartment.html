@@ -1,7 +1,7 @@
 {{define "content"}}
 {{with .Comp}}
 <main class="detail" aria-label="{{$.T.DetailLabel}}">
-  <div><a class="btn" href="/">{{$.T.Back}}</a></div>
+  <div><a class="btn" href="/?u={{.Unit}}">{{$.T.Back}} {{.UnitName}}</a></div>
   <div>
     <h2 class="px">{{.Name}}</h2>
     <div class="sub">{{if .Recommended}}{{$.T.RecommendedFor}}: {{.Recommended}} · {{end}}{{.CountLabel}}{{if .HasFill}} · {{$.T.Fill}} {{.Fill}} %{{end}}</div>
