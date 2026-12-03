@@ -72,7 +72,8 @@ type stock struct {
 	all     []*core.Record // every compartment, in layoutOrder
 	byComp  map[string][]*core.Record
 	now     time.Time
-	typeFor map[string]string // type id -> compartment id (first recommended, any unit)
+	typeFor map[string][]string // type id -> compartments recommended for it, in layoutOrder
+	cold    map[string]bool     // compartment id -> in a cold unit
 }
 
 // layoutOrder lists the units by sort and every compartment by its unit's
@@ -94,6 +95,32 @@ func layoutOrder(app core.App) (units, comps []*core.Record, err error) {
 	return units, comps, nil
 }
 
+// coldComps tells which compartments are in the cold: fridges and freezers
+// are, pantries are not.
+func coldComps(units, comps []*core.Record) map[string]bool {
+	cold := map[string]bool{}
+	for _, u := range units {
+		k := u.GetString("kind")
+		cold[u.Id] = k == "fridge" || k == "freezer"
+	}
+	out := make(map[string]bool, len(comps))
+	for _, c := range comps {
+		out[c.Id] = cold[c.GetString("unit")]
+	}
+	return out
+}
+
+// coldOf is whether a product needs the cold (always, opened, never): its
+// own setting, else its type's, else always.
+func coldOf(p, typ *core.Record) string {
+	return orDefault(orDefault(p.GetString("cold"), typ.GetString("cold")), "always")
+}
+
+// needsCold says whether something must go in the cold now.
+func needsCold(cold string, opened bool) bool {
+	return cold == "always" || cold == "" || (cold == "opened" && opened)
+}
+
 // loadStock reads every unit and compartment with everything stored, and
 // picks the unit to show: unitID, or the first one when empty.
 // ponytail: loads the whole house on every page; fine for one household.
@@ -102,7 +129,7 @@ func loadStock(app core.App, now time.Time, unitID string) (*stock, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &stock{units: units, all: all, byComp: map[string][]*core.Record{}, now: now, typeFor: map[string]string{}}
+	s := &stock{units: units, all: all, byComp: map[string][]*core.Record{}, now: now, typeFor: map[string][]string{}, cold: coldComps(units, all)}
 	for _, u := range units {
 		if unitID == "" || u.Id == unitID {
 			s.unit = u
@@ -117,9 +144,7 @@ func loadStock(app core.App, now time.Time, unitID string) (*stock, error) {
 	}
 	for _, c := range all {
 		for _, t := range c.GetStringSlice("types") {
-			if _, ok := s.typeFor[t]; !ok {
-				s.typeFor[t] = c.Id
-			}
+			s.typeFor[t] = append(s.typeFor[t], c.Id)
 		}
 	}
 
@@ -206,8 +231,14 @@ func (s *stock) itemView(it *core.Record, compID string) itemView {
 	case Watch:
 		v.LevelClass, v.LevelText = "u2", ui.Watch
 	}
-	// A hint, never a constraint: only when the type has a recommended home elsewhere.
-	if best, ok := s.typeFor[typ.Id]; ok && best != compID {
+	// A hint, never a constraint: only when none of the type's recommended
+	// places holds it. Better in the one for its state (in the cold or not).
+	if recs := s.typeFor[typ.Id]; len(recs) > 0 && !slices.Contains(recs, compID) {
+		need := needsCold(coldOf(p, typ), !it.GetDateTime("openedAt").IsZero())
+		best := recs[0]
+		if i := slices.IndexFunc(recs, func(id string) bool { return s.cold[id] == need }); i >= 0 {
+			best = recs[i]
+		}
 		v.Misplaced, v.Best = true, s.compName(best)
 	}
 	return v

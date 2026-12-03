@@ -1,7 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/pocketbase/dbx"
@@ -17,7 +19,7 @@ type sample struct {
 func n(v int) *int { return &v }
 
 // Invented products to see the app with data; placed in the first compartment
-// recommended for their type, so they follow whatever layout is configured
+// recommended for their type (in the cold or not, as they need now), so they follow whatever layout is configured
 // (preserves go to the invented pantry, see devPantry).
 var samples = []sample{
 	{"Lentejas con chorizo", "Casero", "leftovers", "m", "tupper", "tup1", "2 raciones", nil, n(4), 50},
@@ -68,22 +70,25 @@ func devSeed(app core.App, now time.Time) error {
 	if err := devPantry(app, types["preserve"].Id); err != nil {
 		return err
 	}
-	_, comps, err := layoutOrder(app)
+	units, comps, err := layoutOrder(app)
 	if err != nil {
 		return err
 	}
 	if len(comps) == 0 {
 		return errors.New("devseed: no compartments configured")
 	}
-	home := func(typeID string) *core.Record {
+	cold := coldComps(units, comps)
+	home := func(ty *core.Record, opened bool) *core.Record {
+		var first *core.Record
 		for _, c := range comps {
-			for _, id := range c.GetStringSlice("types") {
-				if id == typeID {
+			if slices.Contains(c.GetStringSlice("types"), ty.Id) {
+				if cold[c.Id] == needsCold(ty.GetString("cold"), opened) {
 					return c
 				}
+				first = cmp.Or(first, c)
 			}
 		}
-		return comps[0]
+		return cmp.Or(first, comps[0])
 	}
 
 	pc, _ := app.FindCollectionByNameOrId("products")
@@ -96,7 +101,7 @@ func devSeed(app core.App, now time.Time) error {
 			return err
 		}
 		it := core.NewRecord(ic)
-		it.Load(map[string]any{"product": p.Id, "compartment": home(ty.Id).Id, "quantity": s.qty, "remainingPct": s.pct})
+		it.Load(map[string]any{"product": p.Id, "compartment": home(ty, s.open != nil).Id, "quantity": s.qty, "remainingPct": s.pct})
 		if s.exp != nil {
 			it.Set("expiresOn", at(*s.exp))
 		}
@@ -145,7 +150,7 @@ func devPantry(app core.App, preserveID string) error {
 			return err
 		}
 		if c.name == "Estante medio" {
-			if err := recommend(app, preserveID, r.Id); err != nil {
+			if err := recommend(app, preserveID, r.Id, false); err != nil {
 				return err
 			}
 		}

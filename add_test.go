@@ -51,7 +51,7 @@ func TestCreateItem(t *testing.T) {
 	if dairy.Label != "Lácteo" || dairy.Shape != "brick" {
 		t.Fatalf("unexpected type order: %+v", dairy)
 	}
-	comp := a.Data.Suggest[dairy.ID].Comp
+	comp := a.Data.Suggest[dairy.ID].Cold.Comp
 	if comp == "" {
 		t.Fatal("no suggestion for dairy")
 	}

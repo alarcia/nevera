@@ -56,4 +56,18 @@ func TestInitMigration(t *testing.T) {
 	if products.Fields.GetByName("size").(*core.SelectField).Required || products.Fields.GetByName("compartment") == nil {
 		t.Error("products must be able to inherit their size and have an own compartment")
 	}
+	// Cold: what spoils goes in the cold at once; sauces, preserves and drinks
+	// only once opened. Nothing is "never", so no suggestion moves.
+	for _, r := range types {
+		want := "always"
+		if k := r.GetString("key"); k == "sauce" || k == "preserve" || k == "drink" {
+			want = "opened"
+		}
+		if got := r.GetString("cold"); got != want {
+			t.Errorf("type %s: cold %q, want %q", r.GetString("key"), got, want)
+		}
+	}
+	if f, ok := products.Fields.GetByName("cold").(*core.SelectField); !ok || f.Required {
+		t.Error("a product must be able to leave its cold to its type")
+	}
 }

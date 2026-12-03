@@ -46,7 +46,7 @@
   </details>
 </fieldset>{{end}}
 
-{{define "ddopt"}}<label class="dd-opt"><input type="radio" name="{{.Name}}" value="{{.Value}}" class="sr"{{if .Checked}} checked{{end}}{{if .From}} data-from="{{.From}}"{{end}}{{with .T}} data-shape="{{.DShape}}" data-skin="{{.Skin}}" data-size="{{.SizeName}}" data-comp="{{.CompName}}" data-life="{{.LifeText}}"{{end}}><span>{{.Label}}</span></label>{{end}}
+{{define "ddopt"}}<label class="dd-opt"><input type="radio" name="{{.Name}}" value="{{.Value}}" class="sr"{{if .Checked}} checked{{end}}{{if .From}} data-from="{{.From}}"{{end}}{{with .T}} data-shape="{{.DShape}}" data-skin="{{.Skin}}" data-size="{{.SizeName}}" data-comp="{{.CompName}}" data-cold="{{.ColdName}}" data-life="{{.LifeText}}"{{end}}><span>{{.Label}}</span></label>{{end}}
 
 {{define "num"}}<div class="fld">
   <label for="{{.ID}}">{{.Legend}}</label>
@@ -70,7 +70,9 @@
     <div class="adm-fields">
       {{template "dd" .SizeDD}}
       {{template "num" .DaysField}}
-      <div class="adm-wide">{{template "dd" .CompDD}}</div>
+      <div class="adm-wide">{{template "dd" .ColdDD}}</div>
+      <div class="adm-wide" data-need="always opened"{{if not (.Shows true)}} hidden{{end}}>{{template "dd" .ColdCompDD}}</div>
+      <div class="adm-wide" data-need="opened never"{{if not (.Shows false)}} hidden{{end}}>{{template "dd" .WarmCompDD}}</div>
     </div>
     <button type="submit" class="btn adm-save{{if .New}} primary{{end}}">{{if .New}}{{$t.AdminCreate}}{{else}}{{$t.Save}}{{end}}</button>
   </form>
@@ -95,6 +97,7 @@
       {{template "dd" .TypeDD}}
       {{template "dd" .SizeDD}}
       {{template "num" .DaysField}}
+      {{template "dd" .ColdDD}}
       {{template "dd" .CompDD}}
     </div>
     <button type="submit" class="btn adm-save{{if .New}} primary{{end}}">{{if .New}}{{$t.AdminCreate}}{{else}}{{$t.Save}}{{end}}</button>

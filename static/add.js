@@ -46,8 +46,14 @@
     f.expiresOn.value = life >= 0 ? plusDays(life) : "";
   }
 
+  // Where it goes: the product's own place, else its category's in the cold
+  // or out of it, as it needs now (always, or once opened).
   function suggest() {
-    const s = picked && picked.Comp ? { Comp: picked.Comp, Why: dlg.dataset.sugOwn } : data.Suggest[picked ? picked.Type : val("type")];
+    const type = picked ? picked.Type : val("type");
+    const cold = (picked && picked.Cold) || (types[type] && types[type].Cold);
+    const pair = data.Suggest[type];
+    const s = picked && picked.Comp ? { Comp: picked.Comp, Why: dlg.dataset.sugOwn }
+      : pair && (cold === "always" || (cold === "opened" && f.opened.checked) ? pair.Cold : pair.Warm);
     dlg.querySelectorAll(".mm-z.sug").forEach((z) => z.classList.remove("sug"));
     $(".why-sug").textContent = s ? s.Why : "";
     if (!s) return;
@@ -145,6 +151,8 @@
       else { touched.exp = false; defaultExpiry(); }
     } else if (n === "compartment") {
       touched.comp = true;
+    } else if (n === "opened") {
+      suggest();
     }
   });
 

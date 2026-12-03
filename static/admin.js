@@ -192,6 +192,8 @@
     val.textContent = t.nextElementSibling.textContent;
     val.classList.remove("dd-ph");
     if (t.name === "type") syncType(t.closest(".adm-card"));
+    // A category shows only the suggested places its cold needs.
+    if (t.name === "cold") $$("[data-need]", t.closest(".adm-card")).forEach((w) => (w.hidden = !w.dataset.need.split(" ").includes(t.value)));
   });
 
   dlg.addEventListener("input", (e) => {

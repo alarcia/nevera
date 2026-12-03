@@ -34,6 +34,7 @@ var ui = struct {
 	AdminNoDate, AdminEdit, AdminNewType              string
 	AdminNewProduct, AdminCreate, AdminPickType       string
 	AdminLeave, AdminLess                             string
+	AdminCold, AdminShelfCold, AdminShelfWarm         string
 }{
 	Add:          "añadir",
 	AddTitle:     "Añadir a la nevera",
@@ -101,6 +102,9 @@ var ui = struct {
 	AdminPickType:   "Elige una categoría",
 	AdminLeave:      "¿Salir sin guardar?",
 	AdminLess:       "menos",
+	AdminCold:       "Frío",
+	AdminShelfCold:  "Balda sugerida en frío",
+	AdminShelfWarm:  "Balda sugerida fuera del frío",
 
 	ShowDoor:          "Mostrar puerta",
 	HideDoor:          "Ocultar puerta",
@@ -152,6 +156,9 @@ func dateLabel(t time.Time) string {
 
 // Sizes, smallest first (keys from the products.size field).
 var sizeLabels = map[string]string{"xs": "Diminuto", "s": "Pequeño", "m": "Mediano", "l": "Grande", "xl": "Enorme"}
+
+// Whether a category or product needs the cold (keys from the cold fields).
+var coldLabels = map[string]string{"always": "siempre", "opened": "al abrirlo", "never": "no necesita"}
 
 // Shape and skin names, only for screen readers: the pickers are visual.
 var shapeLabels = map[string]string{

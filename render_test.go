@@ -161,7 +161,7 @@ func TestSecondUnit(t *testing.T) {
 	if html := render(fridgeTpl, page{Fridge: f, Add: a}); strings.Count(html, `class="unit-tab" data-unit=`) != 2 || !strings.Contains(html, `class="minimap" data-unit="`+pantry.Id+`" hidden`) {
 		t.Error("the dialog lacks a tab per unit, or shows the pantry first")
 	}
-	if s := a.Data.Suggest[preserve.Id]; s.Comp != shelf.Id || s.Why != "Es el sitio pensado para conserva." {
+	if s := a.Data.Suggest[preserve.Id].Warm; s.Comp != shelf.Id || s.Why != "Es el sitio pensado para conserva." {
 		t.Errorf("preserves suggested in %+v, want the pantry shelf", s)
 	}
 	// ...but a category recommended nowhere stays in the first unit, although
@@ -171,7 +171,7 @@ func TestSecondUnit(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, _ = addPage(app, now)
-	if c, err := app.FindRecordById("compartments", a.Data.Suggest[id].Comp); err != nil || c.GetString("unit") == pantry.Id {
+	if c, err := app.FindRecordById("compartments", a.Data.Suggest[id].Cold.Comp); err != nil || c.GetString("unit") == pantry.Id {
 		t.Errorf("an unplaced category went to %v (%v), want a fridge compartment", c, err)
 	}
 
@@ -188,17 +188,34 @@ func TestSecondUnit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	door := compNamed(t, app, "Puerta media")
-	pickles.Set("compartment", door.Id)
-	if err := app.Save(pickles); err != nil {
-		t.Fatal(err)
+	// Closed pickles are better in the pantry; opened, in the fridge door.
+	top := compNamed(t, app, "Balda alta")
+	best := func() string {
+		t.Helper()
+		if err := app.Save(pickles); err != nil {
+			t.Fatal(err)
+		}
+		c, err := compartmentPage(app, pickles.GetString("compartment"), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(c.Items, func(it itemView) bool { return it.Name == "Pepinillos" })
+		if i < 0 {
+			t.Fatal("the pickles are not where they were put")
+		}
+		return c.Items[i].Best
 	}
-	c, err = compartmentPage(app, door.Id, now)
-	if err != nil {
-		t.Fatal(err)
+	pickles.Set("compartment", top.Id)
+	if b := best(); b != "Despensa · Estante medio" {
+		t.Errorf("closed pickles better in %q, want Despensa · Estante medio", b)
 	}
-	i := slices.IndexFunc(c.Items, func(it itemView) bool { return it.Name == "Pepinillos" })
-	if i < 0 || c.Items[i].Best != "Despensa · Estante medio" {
-		t.Errorf("Puerta media: %+v, want the pickles, better in Despensa · Estante medio", c.Items)
+	pickles.Set("openedAt", now)
+	if b := best(); b != "Nevera · Puerta media" {
+		t.Errorf("opened pickles better in %q, want Nevera · Puerta media", b)
+	}
+	// In either of its places it is where it should be.
+	pickles.Set("compartment", compNamed(t, app, "Puerta media").Id)
+	if b := best(); b != "" {
+		t.Errorf("pickles in the fridge door: better in %q, want nothing", b)
 	}
 }

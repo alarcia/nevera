@@ -26,10 +26,11 @@ var (
 
 // adminOpts are the choices every card shares.
 type adminOpts struct {
-	T             any // ui, for the templates
-	Comps, Sizes  []opt
-	Types         []*adminType // for the category list of a product
-	Shapes, Skins []opt
+	T                    any          // ui, for the templates
+	Comps, Sizes, Colds  []opt        // Comps: every compartment, "Unit · Compartment"
+	ColdComps, WarmComps []opt        // in the cold, and out of it
+	Types                []*adminType // for the category list of a product
+	Shapes, Skins        []opt
 }
 
 // adminType is a category card. The one with no ID is the blank card that
@@ -39,8 +40,10 @@ type adminType struct {
 	ID, Label          string
 	Shape, Skin, Size  string
 	Life               int    // suggested expiry in days: 0 = the same day, -1 = no suggested date
-	Comp               string // compartment its products are suggested to go in; "" = none
-	SizeName, CompName string
+	Cold               string // always, opened or never
+	CompCold, CompWarm string // where its products are suggested to go in the cold and out of it; "" = none
+	SizeName, ColdName string
+	CompName           string // the suggested places its cold needs, for "like the category"
 }
 
 // dd is a dropdown: a radio group in a <details>, drawn by the app instead of
@@ -111,8 +114,14 @@ func (t *adminType) AsOpt() ddOpt { return ddOpt{Name: "type", Value: t.ID, Labe
 func (t *adminType) SizeDD() dd {
 	return newDD(ui.Size, "size", "", choices("size", t.Size, t.O.Sizes, "", ""))
 }
-func (t *adminType) CompDD() dd {
-	return newDD(ui.AdminShelf, "comp", "", choices("compartment", t.Comp, t.O.Comps, ui.AdminNoShelf, ""))
+func (t *adminType) ColdDD() dd {
+	return newDD(ui.AdminCold, "cold", "", choices("cold", t.Cold, t.O.Colds, "", ""))
+}
+func (t *adminType) ColdCompDD() dd {
+	return newDD(ui.AdminShelfCold, "comp", "", choices("compartment", t.CompCold, t.O.ColdComps, ui.AdminNoShelf, ""))
+}
+func (t *adminType) WarmCompDD() dd {
+	return newDD(ui.AdminShelfWarm, "comp", "", choices("warmCompartment", t.CompWarm, t.O.WarmComps, ui.AdminNoShelf, ""))
 }
 func (t *adminType) DaysField() numField {
 	return numField{"d-" + orDefault(t.ID, "nt"), ui.AdminDays, lifeValue(t.Life), ui.AdminNoDate, ui.AdminLess, ui.More}
@@ -130,7 +139,7 @@ type adminProduct struct {
 	Type                  *adminType
 	Shape, Skin, Size     string
 	Life                  int
-	Comp                  string
+	Comp, Cold            string
 	DrawnShape, DrawnSkin string
 	Items                 []adminItem
 }
@@ -146,6 +155,9 @@ func (p *adminProduct) TypeDD() dd {
 }
 func (p *adminProduct) SizeDD() dd {
 	return newDD(ui.Size, "size", "", choices("size", p.Size, p.O.Sizes, like(p.Type.SizeName), "size"))
+}
+func (p *adminProduct) ColdDD() dd {
+	return newDD(ui.AdminCold, "cold", "", choices("cold", p.Cold, p.O.Colds, like(p.Type.ColdName), "cold"))
 }
 func (p *adminProduct) CompDD() dd {
 	return newDD(ui.AdminShelf, "comp", "", choices("compartment", p.Comp, p.O.Comps, like(p.Type.CompName), "comp"))
@@ -197,14 +209,24 @@ func adminPage(app core.App) (*adminView, error) {
 		return nil, err
 	}
 
-	_, comps, err := layoutOrder(app)
+	if o.Colds, err = options(app, "cold", coldLabels); err != nil {
+		return nil, err
+	}
+
+	units, comps, err := layoutOrder(app)
 	if err != nil {
 		return nil, err
 	}
+	s := &stock{units: units, all: comps, cold: coldComps(units, comps)}
 	compName := map[string]string{}
 	for _, c := range comps {
-		compName[c.Id] = c.GetString("name")
-		o.Comps = append(o.Comps, opt{c.Id, c.GetString("name")})
+		compName[c.Id] = s.label(c)
+		o.Comps = append(o.Comps, opt{c.Id, s.label(c)})
+		if s.cold[c.Id] {
+			o.ColdComps = append(o.ColdComps, opt{c.Id, s.label(c)})
+		} else {
+			o.WarmComps = append(o.WarmComps, opt{c.Id, s.label(c)})
+		}
 	}
 
 	types, err := app.FindRecordsByFilter("types", "", "sort", 0, 0)
@@ -216,21 +238,32 @@ func adminPage(app core.App) (*adminView, error) {
 	for _, t := range types {
 		typeRec[t.Id] = t
 		at := adminType{O: o, ID: t.Id, Label: t.GetString("label"), Shape: t.GetString("shape"), Skin: t.GetString("skin"),
-			Size: orDefault(t.GetString("size"), "m"), Life: t.GetInt("shelfLifeDays")}
+			Size: orDefault(t.GetString("size"), "m"), Life: t.GetInt("shelfLifeDays"), Cold: orDefault(t.GetString("cold"), "always")}
 		for _, c := range comps {
-			if slices.Contains(c.GetStringSlice("types"), t.Id) {
-				at.Comp, at.CompName = c.Id, c.GetString("name")
-				break
+			if !slices.Contains(c.GetStringSlice("types"), t.Id) {
+				continue
+			}
+			if s.cold[c.Id] && at.CompCold == "" {
+				at.CompCold = c.Id
+			} else if !s.cold[c.Id] && at.CompWarm == "" {
+				at.CompWarm = c.Id
 			}
 		}
-		at.SizeName = sizeLabels[at.Size]
+		var names []string
+		for _, c := range []string{at.CompCold, at.CompWarm} {
+			if c != "" && at.Shows(s.cold[c]) {
+				names = append(names, compName[c])
+			}
+		}
+		at.CompName = strings.Join(names, " / ")
+		at.SizeName, at.ColdName = sizeLabels[at.Size], coldLabels[at.Cold]
 		v.Types = append(v.Types, at)
 	}
 	for i := range v.Types {
 		o.Types = append(o.Types, &v.Types[i])
 	}
-	v.NewType = &adminType{O: o, Size: "m", Life: -1}
-	v.NewProduct = &adminProduct{O: o, Type: &adminType{O: o, Size: "m", Life: -1}, Life: -1, DrawnShape: "jar"}
+	v.NewType = &adminType{O: o, Size: "m", Life: -1, Cold: "always"}
+	v.NewProduct = &adminProduct{O: o, Type: &adminType{O: o, Size: "m", Life: -1, Cold: "always"}, Life: -1, DrawnShape: "jar"}
 
 	items, err := app.FindRecordsByFilter("items", "removedAt = ''", "-created", 0, 0)
 	if err != nil {
@@ -255,7 +288,7 @@ func adminPage(app core.App) (*adminView, error) {
 		v.Products = append(v.Products, adminProduct{
 			O: o, ID: p.Id, Name: p.GetString("name"), Brand: p.GetString("brand"), Type: v.typeByID(tid),
 			Shape: p.GetString("shape"), Skin: p.GetString("skin"), Size: p.GetString("size"),
-			Life: p.GetInt("shelfLifeDays"), Comp: p.GetString("compartment"),
+			Life: p.GetInt("shelfLifeDays"), Comp: p.GetString("compartment"), Cold: p.GetString("cold"),
 			DrawnShape: shape, DrawnSkin: skin, Items: stored[p.Id],
 		})
 	}
@@ -292,10 +325,38 @@ func typeFrom(r *core.Record, f url.Values) error {
 	r.Set("skin", skin)
 	r.Set("size", f.Get("size"))
 	r.Set("shelfLifeDays", life)
+	r.Set("cold", orDefault(f.Get("cold"), "always"))
 	return nil
 }
 
-// saveType stores a category's name and defaults, and the compartment its
+// Shows says whether a category needs its place in the cold (or out of it).
+func (t *adminType) Shows(cold bool) bool {
+	if cold {
+		return t.Cold != "never"
+	}
+	return t.Cold != "always"
+}
+
+// recommendBoth sets a category's two suggested places from the form; the
+// one its cold does not need is cleared.
+func recommendBoth(app core.App, r *core.Record, f url.Values) error {
+	t := adminType{Cold: r.GetString("cold")}
+	for _, cold := range []bool{true, false} {
+		comp := f.Get("warmCompartment")
+		if cold {
+			comp = f.Get("compartment")
+		}
+		if !t.Shows(cold) {
+			comp = ""
+		}
+		if err := recommend(app, r.Id, comp, cold); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// saveType stores a category's name and defaults, and the compartments its
 // products are suggested to go in.
 func saveType(app core.App, id string, f url.Values) error {
 	return app.RunInTransaction(func(tx core.App) error {
@@ -309,7 +370,7 @@ func saveType(app core.App, id string, f url.Values) error {
 		if err := tx.Save(r); err != nil {
 			return err
 		}
-		return recommend(tx, id, f.Get("compartment"))
+		return recommendBoth(tx, r, f)
 	})
 }
 
@@ -364,20 +425,23 @@ func createType(app core.App, f url.Values) (id string, err error) {
 			return err
 		}
 		id = r.Id
-		return recommend(tx, id, f.Get("compartment"))
+		return recommendBoth(tx, r, f)
 	})
 	return id, err
 }
 
 // recommend makes compID (or none, when empty) the compartment recommended for
-// a type. It leaves everything alone if that is already the first one, so a
-// type recommended in several places (set from the dashboard) keeps them all
-// until the owner actually picks another.
-func recommend(app core.App, typeID, compID string) error {
-	_, comps, err := layoutOrder(app)
+// a type in the cold, or out of it: only that group's compartments are
+// touched. It leaves everything alone if that is already the group's first
+// one, so a type recommended in several places (set from the dashboard) keeps
+// them all until the owner actually picks another.
+func recommend(app core.App, typeID, compID string, cold bool) error {
+	units, all, err := layoutOrder(app)
 	if err != nil {
 		return err
 	}
+	inCold := coldComps(units, all)
+	comps := slices.DeleteFunc(all, func(c *core.Record) bool { return inCold[c.Id] != cold })
 	cur, known := "", compID == ""
 	for _, c := range comps {
 		if cur == "" && slices.Contains(c.GetStringSlice("types"), typeID) {
@@ -430,6 +494,7 @@ func productFrom(r *core.Record, f url.Values) error {
 	r.Set("size", f.Get("size"))
 	r.Set("shelfLifeDays", life)
 	r.Set("compartment", f.Get("compartment"))
+	r.Set("cold", f.Get("cold"))
 	return nil
 }
 

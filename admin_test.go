@@ -44,10 +44,10 @@ func TestAdminPage(t *testing.T) {
 	}
 	// Newest first, each with what is stored; a type knows where it is suggested.
 	p := v.Products[0]
-	if p.Name != "Refresco de cola" || len(p.Items) != 1 || p.Items[0].Quantity != "2 L" || p.Items[0].Where != "Puerta baja" {
+	if p.Name != "Refresco de cola" || len(p.Items) != 1 || p.Items[0].Quantity != "2 L" || p.Items[0].Where != "Nevera · Puerta baja" {
 		t.Errorf("first product: %+v", p)
 	}
-	if p.Type.Label != "Bebida" || p.Type.CompName != "Puerta baja" || p.Type.SizeName != "Mediano" {
+	if p.Type.Label != "Bebida" || p.Type.CompName != "Nevera · Puerta baja" || p.Type.SizeName != "Mediano" {
 		t.Errorf("its type: %+v", p.Type)
 	}
 }
@@ -70,7 +70,7 @@ func TestAdminType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := a.Data.Suggest[dairy.Id].Comp; got != top.Id {
+	if got := a.Data.Suggest[dairy.Id].Cold.Comp; got != top.Id {
 		t.Errorf("dairy is suggested in %q, want Balda alta %q", got, top.Id)
 	}
 	if media := compNamed(t, app, "Balda media"); slices.Contains(media.GetStringSlice("types"), dairy.Id) {

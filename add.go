@@ -19,17 +19,24 @@ type typeOpt struct {
 	StartsOpen  bool
 	Shape, Skin string
 	Size        string
+	Cold        string // always, opened or never
 }
 
 // productOpt is a catalog product as the dialog re-adds it: Shape and Skin are
 // what it is drawn with (its own or its type's), Comp its own suggested
-// compartment ("" = its type's), Life its own days (-1 = its type's).
+// compartment ("" = its type's), Life its own days (-1 = its type's), Cold
+// its own need of the cold ("" = its type's).
 type productOpt struct {
 	ID, Name, Brand, Type, Shape, Skin, Comp string
 	Life                                     int
+	Cold                                     string
 }
 
 type suggestion struct{ Comp, Why string }
+
+// places is where an item of a type goes when it needs the cold now and when
+// it does not; add.js picks one with the "opened" switch.
+type places struct{ Cold, Warm suggestion }
 
 // mmUnit is one unit in the dialog's mini-map, a tab of its own.
 type mmUnit struct {
@@ -51,7 +58,7 @@ type addData struct {
 	Today    string // yyyy-mm-dd in Andorra
 	Types    []typeOpt
 	Products []productOpt
-	Suggest  map[string]suggestion // type id -> where it goes
+	Suggest  map[string]places // type id -> where it goes
 }
 
 // compFit is what the put-away heuristic needs to know about a compartment.
@@ -132,7 +139,7 @@ func addPage(app core.App, now time.Time) (*addView, error) {
 	}
 	v := &addView{
 		DefaultShape: "jar", NewProduct: ui.NewProduct, SavedIn: ui.SavedIn,
-		Data: addData{Today: today(now).Format(time.DateOnly), Suggest: map[string]suggestion{}},
+		Data: addData{Today: today(now).Format(time.DateOnly), Suggest: map[string]places{}},
 	}
 	for _, u := range s.units {
 		if comps := s.compsOf(u.Id); len(comps) > 0 {
@@ -155,17 +162,33 @@ func addPage(app core.App, now time.Time) (*addView, error) {
 	if err != nil {
 		return nil, err
 	}
-	var fits []compFit
+	var fits, cold, warm []compFit
 	for _, c := range s.all {
-		fits = append(fits, compFit{ID: c.Id, Name: s.label(c), Unit: c.GetString("unit"), Types: c.GetStringSlice("types"), Fill: s.compView(c, false).Fill})
+		f := compFit{ID: c.Id, Name: s.label(c), Unit: c.GetString("unit"), Types: c.GetStringSlice("types"), Fill: s.compView(c, false).Fill}
+		fits = append(fits, f)
+		if s.cold[c.Id] {
+			cold = append(cold, f)
+		} else {
+			warm = append(warm, f)
+		}
+	}
+	if len(cold) == 0 { // no fridge at all: anywhere
+		cold = fits
 	}
 	typeByID := map[string]*core.Record{}
 	for _, t := range types {
 		typeByID[t.Id] = t
 		to := typeOpt{t.Id, t.GetString("label"), t.GetInt("shelfLifeDays"), t.GetBool("startsOpen"),
-			orDefault(t.GetString("shape"), "jar"), t.GetString("skin"), orDefault(t.GetString("size"), "m")}
+			orDefault(t.GetString("shape"), "jar"), t.GetString("skin"), orDefault(t.GetString("size"), "m"), orDefault(t.GetString("cold"), "always")}
 		v.Types = append(v.Types, to)
-		v.Data.Suggest[t.Id] = suggest(fits, t.Id, to.Label)
+		// Out of the cold only where a place was chosen for it: otherwise the
+		// cold one, so nothing lands in a pantry by accident.
+		p := places{Cold: suggest(cold, t.Id, to.Label)}
+		p.Warm = p.Cold
+		if slices.ContainsFunc(warm, func(c compFit) bool { return slices.Contains(c.Types, t.Id) }) {
+			p.Warm = suggest(warm, t.Id, to.Label)
+		}
+		v.Data.Suggest[t.Id] = p
 	}
 	v.Data.Types = v.Types
 
@@ -176,7 +199,7 @@ func addPage(app core.App, now time.Time) (*addView, error) {
 	for _, p := range products {
 		shape, skin, _ := drawnAs(p, typeByID[p.GetString("type")])
 		v.Data.Products = append(v.Data.Products, productOpt{
-			p.Id, p.GetString("name"), p.GetString("brand"), p.GetString("type"), shape, skin, p.GetString("compartment"), p.GetInt("shelfLifeDays"),
+			p.Id, p.GetString("name"), p.GetString("brand"), p.GetString("type"), shape, skin, p.GetString("compartment"), p.GetInt("shelfLifeDays"), p.GetString("cold"),
 		})
 	}
 	return v, nil
