@@ -20,7 +20,7 @@ var ui = struct {
 	Name, Brand, BrandHint, Size, Shape, Colors     string
 	Opened, QuantityHint, MoreFields                string
 	Suggested, SavedIn, SavedNote, BadForm, NoSkin  string
-	SaveAnother, Save                               string
+	SaveAnother, Save, KeepEditing, Leave           string
 	SugHome, SugFull, SugNoHome, SugOwn             string
 
 	// Admin screen.
@@ -60,6 +60,8 @@ var ui = struct {
 	SavedNote:   "✓ {0} en {1} · llevas {2}",
 	SaveAnother: "Guardar y añadir otro",
 	Save:        "Guardar",
+	KeepEditing: "Seguir editando",
+	Leave:       "Salir",
 	BadForm:     "No se ha podido guardar: revisa los datos.",
 	NoSkin:      "Colores por defecto",
 	// Put-away reasons: %[1]s chosen compartment, %[2]s type, %[3]s recommended one.

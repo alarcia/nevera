@@ -16,6 +16,8 @@
   let picked = null; // catalog product being re-added
   let count = 0, lastComp = "", lastUnit = ""; // saved with "add another" since the dialog opened
   const note = $(".saved-note");
+  const snap = () => new URLSearchParams(new FormData(form)).toString();
+  let clean = ""; // the form as fresh() left it: closing asks only when it differs
 
   const val = (name) => (f[name] && f[name].value) || "";
   const plusDays = (n) => {
@@ -208,6 +210,7 @@
     const first = $(".minimap");
     if (first) showUnit(first.dataset.unit);
     pick(null);
+    clean = snap();
   }
   fresh();
   dlg.addEventListener("toggle", (e) => {
@@ -221,13 +224,35 @@
   dlg.addEventListener("close", () => {
     if (count) location.href = "/?" + new URLSearchParams({ u: lastUnit, added: lastComp });
   });
-  // Tap on the backdrop closes it (closedby="any" does it natively where supported).
-  dlg.addEventListener("click", (e) => e.target === dlg && dlg.close());
+  // Escape, a tap on the backdrop or the × close it, but with something typed
+  // they ask first: one slip must not throw a minute of typing away. The
+  // question only closes with its buttons (closedby="none" plus its cancel handler).
+  const ask = document.getElementById("add-leave");
+  function tryClose() {
+    if (snap() === clean) dlg.close();
+    else if (!ask.open) ask.showModal();
+  }
+  dlg.addEventListener("cancel", (e) => {
+    if (snap() === clean || !e.cancelable) return; // nothing typed: Escape just closes
+    e.preventDefault();
+    tryClose();
+  });
+  dlg.addEventListener("click", (e) => e.target === dlg && tryClose());
+  $(".x").addEventListener("click", (e) => {
+    e.preventDefault(); // instead of its close command
+    tryClose();
+  });
+  ask.addEventListener("cancel", (e) => e.preventDefault());
+  ask.querySelector("[data-stay]").addEventListener("click", () => ask.close());
+  ask.querySelector("[data-leave]").addEventListener("click", () => {
+    ask.close();
+    dlg.close();
+  });
   // Browsers without invoker commands (commandfor / command).
   if (!("command" in HTMLButtonElement.prototype)) {
     document.addEventListener("click", (e) => {
       const b = e.target.closest("[commandfor]");
-      if (!b) return;
+      if (!b || e.defaultPrevented) return;
       if (b.getAttribute("command") === "show-modal") dlg.showModal();
       else dlg.close();
     });

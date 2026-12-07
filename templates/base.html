@@ -33,7 +33,7 @@
 {{define "mmzone"}}<label class="mm-z {{.Kind}}"><input type="radio" name="compartment" value="{{.ID}}" data-u="{{.Unit}}" class="sr" required><span class="mm-n">{{.Name}}</span><span class="mm-tag px"></span><span class="mm-fill" aria-hidden="true"><i style="width:{{.FillBar}}%"></i></span></label>{{end}}
 
 {{define "add"}}{{$t := .T}}{{with .Add}}
-<dialog id="add" class="sheet" closedby="any" aria-labelledby="add-title"
+<dialog id="add" class="sheet" aria-labelledby="add-title"
   data-new="{{.NewProduct}}" data-saved-in="{{.SavedIn}}" data-saved-note="{{$t.SavedNote}}" data-bad="{{$t.BadForm}}" data-sug-own="{{$t.SugOwn}}">
 <form method="post" action="/items" class="add-form" autocomplete="off">
   <header class="sheet-head">
@@ -116,5 +116,11 @@
   </footer>
 </form>
 <script type="application/json" id="add-data">{{.Data}}</script>
+</dialog>
+<dialog id="add-leave" class="adm-pick" closedby="none" aria-labelledby="add-leave-q">
+  <div class="adm-pick-in">
+    <h3 class="px" id="add-leave-q">{{$t.AdminLeave}}</h3>
+    <div class="adm-pick-foot"><button type="button" class="btn" data-leave>{{$t.Leave}}</button><button type="button" class="btn primary" data-stay autofocus>{{$t.KeepEditing}}</button></div>
+  </div>
 </dialog>
 {{end}}{{end}}
